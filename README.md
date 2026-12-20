@@ -2,7 +2,7 @@
 
 > Compile-time and runtime typecheckers, schema fuzzers, and contract tests for LLM prompts and tool calls.
 
-[![CI](https://github.com/hummbl-dev/prompt-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/hummbl-dev/prompt-contract/actions/workflows/ci.yml)
+[![CI](https://github.com/hummbl-io/prompt-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/hummbl-io/prompt-contract/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
@@ -22,7 +22,9 @@
 ## Installation
 
 ```bash
-pip install git+https://github.com/hummbl-dev/prompt-contract.git
+git clone https://github.com/hummbl-io/prompt-contract.git
+cd prompt-contract
+python -m pip install .
 ```
 
 ---
@@ -88,6 +90,10 @@ except ContractViolationError as e:
 ```
 
 ---
+
+## Security
+
+Please [report security issues privately](SECURITY.md) using synthetic examples.
 
 ## License
 
