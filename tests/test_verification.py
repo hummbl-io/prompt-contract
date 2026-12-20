@@ -8,7 +8,11 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-from prompt_contract import ContractViolationError, validate_payload
+from prompt_contract import (
+    ContractViolationError,
+    compile_prompt_contract,
+    validate_payload,
+)
 from prompt_contract.cli import main
 
 SCHEMA = {
@@ -76,6 +80,33 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(self.invoke("compile")[0], 1)
                 self.assertEqual(self.verify("{}")[0], 1)
 
+    def test_invalid_rules_fail_even_with_optional_field_omitted(self):
+        for rule in (
+            {"type": "strng"},
+            {"type": ["string"]},
+            {"type": {}},
+            {"enum": "ok"},
+            {"enum": {"x": 1}},
+            {"enum": []},
+            {"enum": 3},
+            {"minimum": False},
+            {"maximum": "4"},
+            {"nullable": "true"},
+        ):
+            with self.subTest(rule=rule):
+                schema = {"properties": {"optional": rule}}
+                self.schema.write_text(json.dumps(schema), encoding="utf-8")
+                self.assertEqual(self.invoke("compile")[0], 1)
+                self.assertEqual(self.verify("{}")[0], 1)
+                with self.assertRaises(ValueError):
+                    validate_payload({}, schema)
+                with self.assertRaises(ValueError):
+                    compile_prompt_contract(schema)
+
+    def test_deep_json_within_decoder_limits(self):
+        nested = "[" * 600 + "1" + "]" * 600
+        self.assertEqual(self.verify('{"details":{"items":' + nested + "}}"), (0, ""))
+
     def test_read_errors(self):
         self.assertEqual(self.invoke("verify", "--payload", str(self.payload))[0], 1)
         self.payload.write_bytes(b"\xff")
@@ -96,6 +127,39 @@ class CommandTests(unittest.TestCase):
 
 
 class PayloadTests(unittest.TestCase):
+    def test_reused_list_is_checked_once_per_call(self):
+        class CountingList(list):
+            visits = 0
+
+            def __iter__(self):
+                self.visits += 1
+                return super().__iter__()
+
+        shared = CountingList([1])
+        data = {"details": {"first": shared, "again": [shared, shared]}}
+        self.assertTrue(validate_payload(data, SCHEMA))
+        self.assertEqual(shared.visits, 1)
+        shared.append(math.nan)
+        with self.assertRaises(ContractViolationError):
+            validate_payload(data, SCHEMA)
+        self.assertEqual(shared.visits, 2)
+
+    def test_deep_enum_equality_and_boolean_mismatch(self):
+        value, same, other = 1, 1.0, True
+        for _ in range(1200):
+            value, same, other = [value], [same], [other]
+        schema = {"properties": {"field": {"enum": [same]}}}
+        self.assertTrue(validate_payload({"field": value}, schema))
+        with self.assertRaises(ContractViolationError):
+            validate_payload({"field": other}, schema)
+
+    def test_nonfinite_bounds_and_cyclic_choices_rejected(self):
+        cycle = []
+        cycle.append(cycle)
+        for spec in ({"minimum": math.inf}, {"maximum": math.nan}, {"enum": cycle}):
+            with self.assertRaises(ValueError):
+                validate_payload({}, {"properties": {"optional": spec}})
+
     def test_optional_does_not_imply_nullable(self):
         self.assertTrue(validate_payload({}, SCHEMA))
         with self.assertRaises(ContractViolationError):

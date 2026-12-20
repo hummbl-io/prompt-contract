@@ -7,11 +7,17 @@ import json
 import math
 import sys
 from pathlib import Path
+from typing import Any
 
 from prompt_contract import __version__
 from prompt_contract.compiler import compile_prompt_contract
 from prompt_contract.fuzzer import fuzz_schema
-from prompt_contract.validator import ContractViolationError, validate_payload
+from prompt_contract.validator import (
+    ContractViolationError,
+    InvalidSchemaError,
+    check_schema,
+    validate_payload,
+)
 
 
 class _InputError(Exception):
@@ -81,20 +87,20 @@ def main(argv: list[str] | None = None) -> int:
     except _InputError as exc:
         print(f"Error loading schema: {exc}", file=sys.stderr)
         return 1
-    if not isinstance(schema, dict) or schema.get("type", "object") != "object":
+    if not isinstance(schema, dict):
         print("Expected a schema for a JSON object.", file=sys.stderr)
         return 1
-    properties = schema.get("properties", {})
-    required = schema.get("required", [])
-    if (
-        not isinstance(properties, dict)
-        or not all(isinstance(spec, dict) for spec in properties.values())
-        or not isinstance(required, list)
-        or not all(isinstance(key, str) for key in required)
-    ):
-        print("Invalid schema properties or required fields.", file=sys.stderr)
+    try:
+        return _run(args, schema)
+    except InvalidSchemaError as exc:
+        print(f"Invalid contract definition: {exc}", file=sys.stderr)
+        return 1
+    except (ValueError, RecursionError):
+        print("Cannot process schema within interpreter limits.", file=sys.stderr)
         return 1
 
+
+def _run(args: argparse.Namespace, schema: dict[str, Any]) -> int:
     if args.command == "compile":
         output = compile_prompt_contract(schema, title=args.title)
         print(output)
@@ -115,11 +121,9 @@ def main(argv: list[str] | None = None) -> int:
             for err in e.errors:
                 print(f"  * {err}", file=sys.stderr)
             return 2
-        except (AttributeError, TypeError, ValueError, RecursionError):
-            print("Error applying schema. Check the contract definition.", file=sys.stderr)
-            return 1
 
     elif args.command == "fuzz":
+        check_schema(schema)
         print(f"Generated negative fuzz cases for {args.schema}:")
         cases = list(fuzz_schema(schema))[: args.count]
         for i, (mutation_type, payload) in enumerate(cases, 1):

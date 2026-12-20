@@ -62,6 +62,12 @@ declared types, enums and numeric bounds. Extra properties fail by default.
 Use `--allow-extra` to permit them. Nested objects and arrays must contain
 JSON data, but the verifier does not apply nested schemas, `items` or `$ref`.
 
+Use one type name per field (`string`, `integer`, `number`, `boolean`,
+`array`, `object` or `null`). Use a nonempty list for `enum`, finite numbers
+for bounds and a Boolean for `nullable`. The Python compiler and verifier
+raise `ValueError` for malformed rules even when the field is absent.
+A valid rule with a nonconforming payload raises `ContractViolationError`.
+
 Omit an optional field when its value is missing. To accept an explicit
 `null` for a typed field, set `"nullable": true` (a project extension).
 The CLI rejects duplicate keys and non-finite numbers in both input files.
