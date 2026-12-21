@@ -2,11 +2,11 @@
 
 > Compile-time and runtime typecheckers, schema fuzzers, and contract tests for LLM prompts and tool calls.
 
-[![CI](https://github.com/hummbl-dev/prompt-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/hummbl-dev/prompt-contract/actions/workflows/ci.yml)
+[![CI](https://github.com/hummbl-io/prompt-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/hummbl-io/prompt-contract/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
-`prompt-contract` eliminates prompt drift and structured output schema breakage in AI agent workflows. It compiles JSON Schema specifications into rigid prompt rules and provides property-based adversarial fuzzing without requiring external dependencies or live LLM API keys.
+`prompt-contract` turns a subset of JSON Schema into prompt instructions and checks structured responses offline. It uses the Python standard library and needs no live LLM API keys.
 
 ---
 
@@ -22,7 +22,9 @@
 ## Installation
 
 ```bash
-pip install git+https://github.com/hummbl-dev/prompt-contract.git
+git clone https://github.com/hummbl-io/prompt-contract.git
+cd prompt-contract
+python -m pip install .
 ```
 
 ---
@@ -54,6 +56,33 @@ You MUST return a valid JSON object strictly complying with the following schema
 ```bash
 prompt-contract verify --schema weather_schema.json --payload output.json
 ```
+
+Use a trusted object schema. The verifier checks top-level required fields,
+declared types, enums and numeric bounds. Extra properties fail by default.
+Use `--allow-extra` to permit them. Nested objects and arrays must contain
+JSON data, but the verifier does not apply nested schemas, `items` or `$ref`.
+
+Use one type name per field (`string`, `integer`, `number`, `boolean`,
+`array`, `object` or `null`). Use a nonempty list for `enum`, finite numbers
+for bounds and a Boolean for `nullable`. The Python compiler and verifier
+raise `ValueError` for malformed rules even when the field is absent.
+A valid rule with a nonconforming payload raises `ContractViolationError`.
+
+Omit an optional field when its value is missing. To accept an explicit
+`null` for a typed field, set `"nullable": true` (a project extension).
+The CLI rejects duplicate keys and non-finite numbers in both input files.
+When calling `validate_payload` directly, check for duplicate names during
+decoding. A Python dictionary cannot preserve duplicate keys.
+
+| Verify exit code | Meaning |
+| --- | --- |
+| `0` | The payload passed the supported checks. |
+| `1` | The CLI could not read the input or apply the schema. |
+| `2` | The payload broke a contract rule, or the CLI arguments were invalid. |
+
+Validation errors identify declared fields and rules. They omit submitted
+values and undeclared field names. Keep secrets out of schemas because
+compiled prompts can include descriptions, allowed values and bounds.
 
 ### 3. Generate Adversarial Fuzz Tests
 ```bash
@@ -88,6 +117,10 @@ except ContractViolationError as e:
 ```
 
 ---
+
+## Security
+
+Please [report security issues privately](SECURITY.md) using synthetic examples.
 
 ## License
 

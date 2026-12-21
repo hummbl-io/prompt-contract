@@ -4,13 +4,55 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
+from typing import Any
 
 from prompt_contract import __version__
 from prompt_contract.compiler import compile_prompt_contract
 from prompt_contract.fuzzer import fuzz_schema
-from prompt_contract.validator import ContractViolationError, validate_payload
+from prompt_contract.validator import (
+    ContractViolationError,
+    InvalidSchemaError,
+    check_schema,
+    validate_payload,
+)
+
+
+class _InputError(Exception):
+    """A message safe to display without including any input data."""
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise _InputError("duplicate object key")
+    return obj
+
+
+def _finite_float(token: str) -> float:
+    value = float(token)
+    if not math.isfinite(value):
+        raise _InputError("non-finite number")
+    return value
+
+
+def _read_json(path: str) -> object:
+    # Apply the same rules to every object in both files, before validation.
+    try:
+        return json.loads(
+            Path(path).read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=_finite_float,
+            parse_float=_finite_float,
+        )
+    except json.JSONDecodeError as exc:
+        raise _InputError(f"invalid JSON at line {exc.lineno}, column {exc.colno}") from None
+    except (OSError, UnicodeError):
+        raise _InputError("cannot read UTF-8 file") from None
+    except (ValueError, RecursionError):
+        raise _InputError("JSON exceeds parser limits") from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,11 +83,24 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        schema = json.loads(Path(args.schema).read_text(encoding="utf-8"))
-    except Exception as e:
-        print(f"Error loading schema: {e}", file=sys.stderr)
+        schema = _read_json(args.schema)
+    except _InputError as exc:
+        print(f"Error loading schema: {exc}", file=sys.stderr)
+        return 1
+    if not isinstance(schema, dict):
+        print("Expected a schema for a JSON object.", file=sys.stderr)
+        return 1
+    try:
+        return _run(args, schema)
+    except InvalidSchemaError as exc:
+        print(f"Invalid contract definition: {exc}", file=sys.stderr)
+        return 1
+    except (ValueError, RecursionError):
+        print("Cannot process schema within interpreter limits.", file=sys.stderr)
         return 1
 
+
+def _run(args: argparse.Namespace, schema: dict[str, Any]) -> int:
     if args.command == "compile":
         output = compile_prompt_contract(schema, title=args.title)
         print(output)
@@ -53,20 +108,22 @@ def main(argv: list[str] | None = None) -> int:
 
     elif args.command == "verify":
         try:
-            payload = json.loads(Path(args.payload).read_text(encoding="utf-8"))
+            payload = _read_json(args.payload)
+        except _InputError as exc:
+            print(f"Error reading payload: {exc}", file=sys.stderr)
+            return 1
+        try:
             validate_payload(payload, schema, allow_extra_properties=args.allow_extra)
             print("✓ Payload successfully complies with prompt contract.")
             return 0
         except ContractViolationError as e:
-            print(f"✗ CONTRACT VIOLATION:", file=sys.stderr)
+            print("✗ CONTRACT VIOLATION:", file=sys.stderr)
             for err in e.errors:
                 print(f"  * {err}", file=sys.stderr)
             return 2
-        except Exception as e:
-            print(f"Error reading payload: {e}", file=sys.stderr)
-            return 1
 
     elif args.command == "fuzz":
+        check_schema(schema)
         print(f"Generated negative fuzz cases for {args.schema}:")
         cases = list(fuzz_schema(schema))[: args.count]
         for i, (mutation_type, payload) in enumerate(cases, 1):

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any
+
+from prompt_contract.validator import check_schema
 
 
 @dataclass
@@ -13,7 +14,7 @@ class ContractRule:
     field_type: str
     required: bool
     description: str = ""
-    enum_values: List[Any] = field(default_factory=list)
+    enum_values: list[Any] = field(default_factory=list)
     min_value: float | None = None
     max_value: float | None = None
 
@@ -34,12 +35,13 @@ class ContractRule:
         return clause
 
 
-def compile_prompt_contract(schema: Dict[str, Any], title: str = "Output Contract") -> str:
+def compile_prompt_contract(schema: dict[str, Any], title: str = "Output Contract") -> str:
     """Compile a JSON schema into an unambiguous prompt specification."""
+    check_schema(schema)
     properties = schema.get("properties", {})
     required = set(schema.get("required", []))
 
-    rules: List[ContractRule] = []
+    rules: list[ContractRule] = []
     for prop_name, prop_def in properties.items():
         rules.append(
             ContractRule(
