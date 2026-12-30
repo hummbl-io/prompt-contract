@@ -3,7 +3,7 @@
 > Compile-time and runtime typecheckers, schema fuzzers, and contract tests for LLM prompts and tool calls.
 
 [![CI](https://github.com/hummbl-io/prompt-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/hummbl-io/prompt-contract/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
 `prompt-contract` turns a subset of JSON Schema into prompt instructions and checks structured responses offline. It uses the Python standard library and needs no live LLM API keys.
@@ -124,4 +124,4 @@ Please [report security issues privately](SECURITY.md) using synthetic examples.
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE).
+Dual-licensed under MIT OR Apache-2.0. See [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
